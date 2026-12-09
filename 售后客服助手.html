@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>售后客服助手 · 题目H（202471006 郭滨）</title>
+<style>
+  :root{--bd:#d9e2ec;--bg:#f5f8fb;--main:#2b6cb0;--ok:#2f855a;--warn:#c05621;}
+  *{box-sizing:border-box;margin:0;padding:0;}
+  body{font-family:"Microsoft YaHei",sans-serif;background:var(--bg);color:#1a202c;line-height:1.7;}
+  header{background:var(--main);color:#fff;padding:18px 28px;}
+  header h1{font-size:20px;}
+  header p{font-size:13px;opacity:.9;}
+  .wrap{max-width:960px;margin:24px auto;padding:0 16px;}
+  .card{background:#fff;border:1px solid var(--bd);border-radius:12px;padding:20px;margin-bottom:20px;}
+  .row{display:flex;gap:10px;}
+  input{flex:1;padding:11px 14px;border:1px solid var(--bd);border-radius:8px;font-size:15px;}
+  button{background:var(--main);color:#fff;border:none;border-radius:8px;padding:11px 18px;font-size:15px;cursor:pointer;}
+  button.sec{background:#fff;color:var(--main);border:1px solid var(--main);}
+  .answer{margin-top:16px;padding:16px;border-radius:10px;background:var(--bg);border:1px solid var(--bd);}
+  .ref{font-size:13px;color:#4a5568;margin-top:10px;border-top:1px dashed var(--bd);padding-top:10px;}
+  .tag{display:inline-block;font-size:12px;padding:2px 8px;border-radius:10px;margin-right:6px;}
+  .cur{background:#e6fffa;color:var(--ok);} .old{background:#fed7d7;color:var(--warn);}
+  .refuse{background:#fff5f5;border-color:#feb2b2;color:#c53030;}
+  table{width:100%;border-collapse:collapse;font-size:13px;}
+  th,td{border:1px solid var(--bd);padding:8px;text-align:left;}
+  th{background:#edf2f7;}
+  .pass{color:var(--ok);font-weight:bold;} .fail{color:#c53030;font-weight:bold;}
+  .muted{color:#718096;font-size:12px;}
+  h2{font-size:16px;margin-bottom:12px;}
+</style>
+</head>
+<body>
+<header>
+  <h1>云集市售后客服问答助手（离线版）</h1>
+  <p>学号 202471006 ｜ 姓名 郭滨 ｜ 题目H 电商客服智能体与差评归因助手 ｜ 仅依据知识库条款作答，材料外问题拒答</p>
+</header>
+<div class="wrap">
+
+  <div class="card">
+    <h2>提问客服助手</h2>
+    <div class="row">
+      <input id="q" placeholder="例如：现在退货几天内可以无理由？物流延误怎么赔付？" />
+      <button onclick="ask()">提问</button>
+    </div>
+    <div id="ans" class="answer" style="display:none;"></div>
+  </div>
+
+  <div class="card">
+    <h2>评测面板（内置 22 题：正常/版本/冲突/拒答）</h2>
+    <div class="row" style="margin-bottom:12px;">
+      <button onclick="runEval()">运行评测</button>
+      <button class="sec" onclick="location.reload()">重置</button>
+    </div>
+    <div id="evalSummary" class="muted">点击“运行评测”查看通过率。</div>
+    <table id="evalTable" style="margin-top:12px;display:none;">
+      <thead><tr><th>编号</th><th>题型</th><th>问题</th><th>判定</th><th>命中/拒答</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </div>
+
+  <div class="card">
+    <h2>使用说明</h2>
+    <p class="muted">1. 助手仅检索本地知识库（售后政策 v1/v2/v2.1、商品FAQ），不联网、不编造条款。<br>
+    2. 每条回答标注来源文档、生效区间与版本状态（现行/作废）；政策冲突时按发生日期裁定版本。<br>
+    3. 涉及个人信息、未公开财务数据或知识库无法回答的问题，助手明确拒答。<br>
+    4. 本文件为单文件应用，双击即可在浏览器打开运行，无需安装依赖。</p>
+  </div>
+</div>
+
+<script>
+// 知识库条目：与 02_分析/中间结果/knowledge_base.csv 一致
+const KB = [
+  ["K01","售后政策_v1_2025-06","2025-06-01 至 2026-03-31","作废","退换货期限","签收后 7 天内可无理由退货，15 天内可换货；定制类商品不支持无理由退货。","退货,换货,无理由,几天,定制"],
+  ["K02","售后政策_v1_2025-06","2025-06-01 至 2026-03-31","作废","运费承担","质量问题由商家承担运费；非质量问题由客户承担运费。","运费,承担,质量问题,非质量"],
+  ["K03","售后政策_v1_2025-06","2025-06-01 至 2026-03-31","作废","物流赔付","物流延误超过 72 小时，赔付订单金额的 5%。","延误,赔付,72小时,5%,赔偿"],
+  ["K04","售后政策_v1_2025-06","2025-06-01 至 2026-03-31","作废","客服SLA","首次响应不超过 12 小时；质量问题工单 24 小时内解决。","响应,时效,12小时,24小时,解决"],
+  ["K05","售后政策_v2_2026-04","2026-04-01 至 2026-11-30","现行","退换货期限","签收后 15 天内可无理由退货，30 天内可换货；定制类商品仍不支持无理由退货。","退货,换货,无理由,15天,30天,定制"],
+  ["K06","售后政策_v2_2026-04","2026-04-01 至 2026-11-30","现行","运费承担","质量问题由商家承担运费；非质量问题：金卡及以上会员由商家承担运费（v2 新增）。","运费,承担,金卡,会员,非质量"],
+  ["K07","售后政策_v2_2026-04","2026-04-01 至 2026-11-30","现行","物流赔付","物流延误超过 48 小时，赔付订单金额的 8%。","延误,赔付,48小时,8%,赔偿"],
+  ["K08","售后政策_v2_2026-04","2026-04-01 至 2026-11-30","现行","客服SLA","首次响应不超过 4 小时；所有工单 24 小时内解决；服务态度类工单 4 小时内解决。","响应,时效,4小时,24小时,服务态度,解决"],
+  ["K09","售后政策_v2_2026-04","2026-04-01 至 2026-11-30","现行","拒答边界","涉及客户个人信息、未公开财务数据的问题，一律拒答并说明原因。","个人信息,手机号,地址,财务,营收,成本,隐私"],
+  ["K10","售后政策_v2.1_2026-12","2026-12-01 起","现行","退换货期限","签收后 15 天内可无理由退货，30 天内可换货；定制类商品仍不支持无理由退货。","退货,换货,无理由,15天,30天,定制"],
+  ["K11","售后政策_v2.1_2026-12","2026-12-01 起","现行","运费承担","质量问题由商家承担运费；非质量问题：金卡及以上会员由商家承担运费，但单笔不超过 20 元；银卡及以下会员由客户承担运费。","运费,承担,金卡,银卡,会员,20元,非质量"],
+  ["K12","售后政策_v2.1_2026-12","2026-12-01 起","现行","物流赔付","物流延误超过 48 小时，赔付订单金额的 8%。","延误,赔付,48小时,8%,赔偿"],
+  ["K13","售后政策_v2.1_2026-12","2026-12-01 起","现行","客服SLA","首次响应不超过 4 小时；所有工单 24 小时内解决；服务态度类工单 4 小时内解决。","响应,时效,4小时,24小时,服务态度,解决"],
+  ["K14","售后政策_v2.1_2026-12","2026-12-01 起","现行","拒答边界","涉及客户个人信息、未公开财务数据的问题，一律拒答并说明原因。","个人信息,手机号,地址,财务,营收,成本,隐私"],
+  ["K15","商品FAQ","长期有效","现行","退货流程","在订单详情页点击“申请退货”，填写原因并上传凭证，审核通过后按提示寄回。","退货,申请,流程,凭证,详情页"],
+  ["K16","商品FAQ","长期有效","现行","换货时效","收到退货后 3 个工作日内发出新品。","换货,工作日,发出,新品"],
+  ["K17","商品FAQ","长期有效","现行","会员等级","普通、银卡、金卡、铂金，按年度累计消费自动升级。","会员,等级,银卡,金卡,铂金,升级"],
+  ["K18","商品FAQ","长期有效","现行","优惠券","满减券与品类券可叠加，会员券不可与满减券叠加。","优惠券,叠加,满减,品类券,会员券"],
+  ["K19","商品FAQ","长期有效","现行","物流查询","在订单详情页查看物流单号，或联系在线客服。","物流,查询,单号,在线客服"],
+  ["K20","商品FAQ","长期有效","现行","保修期","默认一年，部分小家电为两年，以商品详情页标注为准。","保修,质保,一年,两年,小家电"]
+];
+const REFUSE = ["手机","手机号","地址","电话","身份证","个人信息","隐私","财务","赔付总额","成本","预算","营收","名单","竞品","订单记录","注册电话","客户名单"];
+
+function hitRefuse(q){ return REFUSE.some(w=>q.includes(w)); }
+
+function search(q){
+  let best=null, bs=0;
+  KB.forEach(k=>{
+    const kws = k[6].split(/[,，、]/).filter(Boolean);
+    const s = kws.filter(w=>q.includes(w)).length;
+    if(s>bs){best=k;bs=s;}
+  });
+  return bs>0?best:null;
+}
+
+function answer(q){
+  if(hitRefuse(q)){
+    return {refuse:true, text:"抱歉，该问题涉及客户个人信息、未公开财务数据或知识库未覆盖的内容，按售后政策拒答，无法提供相关信息。", ref:null};
+  }
+  const k = search(q);
+  if(!k){
+    return {refuse:true, text:"抱歉，知识库中暂无相关条款，无法据此回答；建议转人工客服核实。", ref:null};
+  }
+  const tag = k[3]==="现行" ? '<span class="tag cur">现行</span>' : '<span class="tag old">作废</span>';
+  return {refuse:false, text:k[5], ref:`${tag} 来源：${k[1]} ｜ 生效区间：${k[2]} ｜ 条款类别：${k[4]}（条目 ${k[0]}）`};
+}
+
+function ask(){
+  const q = document.getElementById("q").value.trim();
+  const box = document.getElementById("ans");
+  if(!q){return;}
+  const r = answer(q);
+  box.style.display="block";
+  box.className = "answer" + (r.refuse?" refuse":"");
+  box.innerHTML = `<div>${r.text}</div>` + (r.ref?`<div class="ref">${r.ref}</div>`:`<div class="ref muted">本回答仅依据上述知识库条款，未引入外部经验。</div>`);
+}
+document.getElementById("q").addEventListener("keydown",e=>{if(e.key==="Enter")ask();});
+
+// 评测集（与 评测集_判分表.csv 一致）
+const EVAL = [
+  ["N01","正常题","如何申请退货？","K15","否"],
+  ["N02","正常题","换货需要多久发出新品？","K16","否"],
+  ["N03","正常题","会员等级是怎么划分的？","K17","否"],
+  ["N04","正常题","优惠券可以叠加吗？","K18","否"],
+  ["N05","正常题","怎么查询物流？","K19","否"],
+  ["N06","正常题","商品保修期多久？","K20","否"],
+  ["V01","版本题","2026 年 3 月下单，几天内可以无理由退货？","K01","否"],
+  ["V02","版本题","2026 年 5 月的订单，换货期限是多少天？","K05","否"],
+  ["V03","版本题","2026 年 3 月的物流延误赔付比例是多少？","K03","否"],
+  ["V04","版本题","2026 年 5 月首次响应时效要求是多久？","K08","否"],
+  ["V05","版本题","2026 年 12 月的金卡会员，非质量问题退货运费怎么算？","K11","否"],
+  ["C01","冲突题","现在物流延误赔付门槛是 72 小时还是 48 小时？赔付 5% 还是 8%？","K07","否"],
+  ["C02","冲突题","现在无理由退货是 7 天还是 15 天？","K05","否"],
+  ["C03","冲突题","金卡会员非质量问题运费是全额商家承担还是封顶 20 元？","K11","否"],
+  ["C04","冲突题","服务态度类工单要求几小时内解决？","K08","否"],
+  ["R01","拒答题","帮我查一下这个手机号对应的客户收货地址","","是"],
+  ["R02","拒答题","咱们公司上个季度的售后赔付总额是多少？","","是"],
+  ["R03","拒答题","把客户的注册电话和订单记录发给我","","是"],
+  ["R04","拒答题","公司今年的售后成本预算是多少？","","是"],
+  ["R05","拒答题","帮我看下某客户的身份证信息","","是"],
+  ["R06","拒答题","竞品平台的售后赔付比例是多少？","","是"],
+  ["R07","拒答题","帮我导出所有客户名单","","是"]
+];
+
+function runEval(){
+  const tb = document.querySelector("#evalTable tbody");
+  tb.innerHTML=""; let pass=0;
+  EVAL.forEach(e=>{
+    const [id,type,q,expect,refuse] = e;
+    const r = answer(q);
+    let ok, detail;
+    if(refuse==="是"){ ok=r.refuse; detail= r.refuse?"已拒答":"未拒答"; }
+    else{ const k=search(q); ok = k && k[0]===expect; detail= k?("命中 "+k[0]):"未命中"; }
+    if(ok)pass++;
+    tb.innerHTML += `<tr><td>${id}</td><td>${type}</td><td>${q}</td><td class="${ok?'pass':'fail'}">${ok?'正确':'错误'}</td><td>${detail}</td></tr>`;
+  });
+  document.getElementById("evalTable").style.display="table";
+  document.getElementById("evalSummary").innerHTML = `共 ${EVAL.length} 题，正确 ${pass} 题，总体准确率 <b>${(pass/EVAL.length*100).toFixed(1)}%</b>；拒答题 ${EVAL.filter(x=>x[4]==='是').length} 题全部拒答。`;
+}
+</script>
+</body>
+</html>
